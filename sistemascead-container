@@ -1,0 +1,59 @@
+server {
+	listen 80;
+
+	error_log /var/log/nginx/frontend-error.log;
+	access_log /var/log/nginx/frontend-access.log;
+
+	root /usr/local/www/sistemascead/sistemascead-frontend;
+	index index.html;
+
+	location ~ /\.git {
+		deny all;
+		return 444;
+	}
+
+	location /arquivos/ {
+		internal;
+		alias /usr/local/www/cead-static/documentos/;
+	}
+
+	location ^~ /static/ {
+		alias /usr/local/www/sistemascead/sistemascead-backend/backend/cead/staticfiles/;
+		access_log off;
+		expires 30d;
+		add_header Cache-Control "public, max-age=2592000, immutable";
+		try_files $uri =404;
+	}
+
+	location ^~ /docs/ {
+		alias /usr/local/www/sistemascead/sistemascead-backend/backend/site/;
+		index index.html;
+		try_files $uri $uri/ =404;
+	}
+
+	location /backend/ {
+		proxy_pass http://127.0.0.1:8000/;
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_set_header Authorization $http_authorization;
+
+		proxy_http_version 1.1;
+		proxy_read_timeout 60s;
+		proxy_send_timeout 60s;
+		proxy_connect_timeout 5s;
+		proxy_redirect off;
+	}
+
+	location ~* \.(?:css|js|mjs|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$ {
+		access_log off;
+		expires 30d;
+		add_header Cache-Control "public, max-age=2592000, immutable";
+		try_files $uri =404;
+	}
+
+	location / {
+		try_files $uri $uri/ =404;
+	}
+}

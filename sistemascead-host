@@ -1,0 +1,105 @@
+upstream sistemascead-backend {
+	server 10.9.8.21:8000 fail_timeout=0;
+}
+upstream sistemascead-frontend {
+	server 10.9.8.21:80 fail_timeout=0;
+}
+
+server {
+	listen 172.16.100.92:80;
+	server_name sistemascead.ufjf.br;
+	return 301 https://sistemascead.ufjf.br$request_uri;
+}
+
+server {
+	listen 172.16.100.92:443 ssl;
+	server_name sistemascead.ufjf.br;
+
+	access_log /var/log/nginx/access-sistemascead.log;
+	error_log  /var/log/nginx/error-sistemascead.log warn;
+
+	ssl_certificate     /usr/local/etc/nginx/ssl/sistemascead.ufjf.br.crt;
+	ssl_certificate_key /usr/local/etc/nginx/ssl/sistemascead.ufjf.br.key;
+	ssl_protocols TLSv1 TLSv1.1 TLSv1.2;
+	ssl_ciphers HIGH:!aNULL:!MD5;
+
+	proxy_set_header Host              $host;
+	proxy_set_header X-Real-IP         $remote_addr;
+	proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+	proxy_set_header X-Forwarded-Proto $scheme;
+
+	proxy_next_upstream error timeout http_502 http_503 http_504;
+	error_page 502 503 504 http://www.cead.ufjf.br/5xx.html;
+
+	client_max_body_size 50M;
+
+	# =========================
+	# Redirecionamentos do sistema antigo
+	# =========================
+	location = /proceg/inscricao/editaiscorrentes.zul {
+		return 301 https://sistemascead.ufjf.br/inscricao/;
+	}
+
+	location = /proceg/inscricao/justificativa.zul {
+		return 301 https://sistemascead.ufjf.br/editais/justificativa/;
+	}
+
+	location = /proceg/ {
+		return 301 https://sistemascead.ufjf.br/;
+	}
+
+	location = /fichauab/ {
+		return 301 https://sistemascead.ufjf.br/ficha/;
+	}
+
+	location = /lancaFrequencia/ {
+		return 301 https://sistemascead.ufjf.br/;
+	}
+
+	# =========================
+	# Arquivos protegidos (X-Accel-Redirect)
+	# =========================
+	# Para evitar problemas de redirecionamento e de perda/envio do cabecalho,
+	# preferi servir diretamente do host
+	location /arquivos/ {
+		internal;
+		alias /cead/proceg/documentos/;
+	}
+
+	# =========================
+	# Arquivos estaticos do backend (via frontend upstream)
+	# =========================
+	location ^~ /backend/static/ {
+		proxy_pass http://sistemascead-frontend/static/;
+		access_log off;
+	}
+
+	location ^~ /backend/docs/ {
+		proxy_pass http://sistemascead-frontend/docs/;
+		access_log off;
+	}
+
+	# =========================
+	# Backend
+	# =========================
+	location /backend/ {
+		proxy_pass http://sistemascead-backend/;
+	}
+
+	# =========================
+	# Arquivos estaticos do frontend
+	# =========================
+	location ~* \.(?:css|js|mjs|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$ {
+		proxy_pass http://sistemascead-frontend;
+		access_log off;
+		expires 30d;
+		add_header Cache-Control "public, max-age=2592000, immutable";
+	}
+
+	# =========================
+	# "Resto" do frontend
+	# =========================
+	location / {
+		proxy_pass http://sistemascead-frontend;
+	}
+}
